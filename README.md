@@ -1,89 +1,109 @@
 # UKC Planner
 
-A browser-based Dynamic Under Keel Clearance (UKC), squat, tidal-window and bridge air-clearance planning sandbox.
+A browser-based planning and training tool for Dynamic Under Keel Clearance (UKC), ship squat, tidal windows and bridge air clearance, for deck officers and maritime students.
 
-**Live:** https://mrhakan.github.io/ukc-planner/
+[![Live demo](https://img.shields.io/badge/live%20demo-mrhakan.github.io%2Fukc--planner-22c55e?style=for-the-badge&logo=githubpages&logoColor=white)](https://mrhakan.github.io/ukc-planner/)
+![JavaScript](https://img.shields.io/badge/javascript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](LICENSE)
+
+![UKC Planner with vessel particulars and UKC / air-clearance results](docs/screenshot.webp)
+
+> **Planning and training aid only.** This is not an ECDIS, an approved UKC management
+> system or a navigational instrument. See the [safety note](#safety-note).
 
 ## Features
 
-- Static and dynamic UKC breakdown
-- Forward / aft draft and mean-draft calculation
-- Density draft correction using FWA
-- Block coefficient calculation or manual Cb override
-- Three selectable squat models:
-  - Barrass empirical blockage model
-  - simple confined-water estimate
-  - simple open-water estimate
-- Barrass width-of-influence and sectional blockage calculation
-- Heel/list, wave, survey/CATZOC and other configurable allowances
-- Fixed and percentage-of-draft UKC policy constraints
-- Maximum safe-speed solver under enabled clearance constraints
+**Under keel clearance and squat**
+
+- Static and dynamic UKC breakdown from forward/aft drafts and mean draft
+- Density (dock-water) draft correction using the FWA
+- Block coefficient from LBP, beam, draft and displacement, or a manual Cb override
+- Three squat models: Barrass empirical blockage model, a simple confined-water estimate and a simple open-water estimate
+- Barrass width of influence and sectional blockage factor
+- Allowances for heel/list, waves, survey accuracy (CATZOC A1-C, or a manual value) and others
+- UKC policy as a fixed value and/or a percentage of draft
+
+**Speed advisor**
+
+- Maximum safe speed that still meets every enabled clearance requirement
 - Squat-vs-speed and UKC-vs-speed charts
-- Depth × speed squat matrix with requirement highlighting
-- Scenario comparison, local save/load and printable report
-- Transparent formula trace for every key calculation
-- Responsive GitHub Pages UI; calculations run entirely in the browser
+- Depth x speed squat matrix with the requirement highlighted
 
-## Bridge / overhead-clearance planner
+**Bridge / overhead clearance**
 
-The bridge module combines charted vertical clearance with a user-defined reference tide level so it does not assume a specific chart datum convention:
+- Current bridge clearance from the charted vertical clearance and a user-defined reference tide, so no chart-datum convention is assumed
+- Effective air draft with vertical-motion and survey allowances; optional squat credit (off by default, to stay conservative)
+- Physical gap and margin against your required air clearance
 
-```text
-current bridge clearance
-= charted vertical clearance
-+ charted-clearance reference tide
-− current tide
-```
+**Tidal window planner**
 
-The vessel envelope is then evaluated as:
+- Enter official high and low water predictions; the tool interpolates between them (cosine curve) and checks every time step against the UKC and bridge requirements
+- Reports the safe windows, the limiting constraint, the worst margin in each window and the speed ceiling at that point
 
-```text
-effective air draft
-= vessel air draft
-+ vertical-motion allowance
-+ bridge / vertical-survey allowance
-− optional squat credit
-```
+**Workflow**
 
-The physical gap and operational margin are:
+- Formula trace for every key calculation
+- Scenario comparison, save/load in the browser and a printable report
+- Runs entirely in the browser; responsive layout
+
+## Formulas used for bridge clearance
 
 ```text
-physical gap = current bridge clearance − effective air draft
-air-clearance margin = physical gap − required air-clearance margin
+current bridge clearance = charted vertical clearance + charted-clearance reference tide - current tide
+effective air draft      = vessel air draft + vertical-motion allowance + bridge/survey allowance - optional squat credit
+physical gap             = current bridge clearance - effective air draft
+air-clearance margin     = physical gap - required air-clearance margin
 ```
 
-Squat credit is disabled by default to keep the overhead-clearance calculation conservative.
+## Usage
 
-## Tidal Window Planner
+Open the [live app](https://mrhakan.github.io/ukc-planner/), enter the vessel particulars,
+waterway data and allowances, and read the UKC and air-clearance results. Use
+**Save Passage** to keep a scenario in the browser and **Print Report** for a paper copy.
 
-Enter official high-water / low-water prediction events. The planner creates a smooth cosine interpolation between the entered extrema for visualization and what-if analysis, then evaluates every time step against both:
+Run it locally (no build step, no dependencies):
 
-- dynamic UKC requirement
-- enabled bridge air-clearance requirement
-
-It reports combined safe windows, the limiting constraint, worst margin in each window and the speed ceiling at the worst point.
-
-The interpolation is a planning approximation only; official tide predictions remain the authoritative source.
-
-## Important safety note
-
-This project is an **educational and passage-planning sandbox**, not an ECDIS, approved UKC management system, hydrographic product, bridge-clearance authority, or navigational instrument.
-
-Do not use it as the sole basis for an operational navigation decision. Verify vessel particulars, drafts, air draft, official tide predictions, bathymetry, charted vertical clearance and its datum/reference level, bridge notes, CATZOC/survey uncertainty, squat methodology, environmental allowances, company SMS requirements and all safety margins against approved vessel/company procedures and official publications.
-
-The CATZOC numeric allowances exposed by the UI are reference-style planning allowances and can be replaced/augmented by a manual allowance. CATZOC D and U intentionally do not assume a numeric accuracy value.
-
-## Development
-
-The app is deliberately static so it can run on GitHub Pages without a backend.
-
-```text
-index.html
-styles.css
-calc-engine.js
-app.js
-tests/calculation.mjs
-.github/workflows/pages.yml
+```bash
+git clone https://github.com/MrHakan/ukc-planner.git
+cd ukc-planner
+python3 -m http.server 8000
 ```
 
-`calc-engine.js` is independent of the UI and can also be executed under Node for automated regression tests.
+Then open <http://localhost:8000>.
+
+## Tests
+
+`calc-engine.js` has no UI dependencies and runs under Node.js:
+
+```bash
+node tests/calculation.mjs
+```
+
+The GitHub Pages workflow runs these regression tests and a syntax check before every deployment.
+
+## Project structure
+
+| File | Purpose |
+| --- | --- |
+| `index.html`, `styles.css` | UI |
+| `calc-engine.js` | UKC, squat, bridge-clearance and tidal-window calculations |
+| `app.js` | Form handling, charts, matrix, scenarios and report |
+| `tests/calculation.mjs` | Regression tests for the calculation engine |
+
+## Safety note
+
+This project is an educational and passage-planning sandbox, not an ECDIS, approved UKC
+management system, hydrographic product, bridge-clearance authority or navigational
+instrument. Do not use it as the only basis for a navigation decision.
+
+Verify vessel particulars, drafts, air draft, official tide predictions, bathymetry, charted
+vertical clearance and its reference level, bridge notes, CATZOC/survey uncertainty, the squat
+method, environmental allowances, company SMS requirements and all safety margins against
+approved procedures and official publications.
+
+The tidal interpolation is an approximation for planning; official tide predictions remain
+the authoritative source. CATZOC D and U intentionally do not get a numeric accuracy value.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
