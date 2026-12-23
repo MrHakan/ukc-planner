@@ -5,6 +5,8 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const fmt = (v, d = 2) => Number.isFinite(v) ? Number(v).toFixed(d) : '—';
+  // Speed ceilings are rounded down, so the speed on screen never breaks the limit it stands for.
+  const fmtDown = (v, d = 1) => fmt(Math.floor(v * 10 ** d + 1e-6) / 10 ** d, d);
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -73,8 +75,8 @@
       step: clamp(Number($('#tideStep').value) || 10, 5, 60),
       maxSpeed: clamp(Number($('#tideMaxSpeed').value) || 20, 5, 30),
       events: rows.map(row => ({
-        time: row.querySelector('[data-tide-time]').value || '00:00',
-        height: Number(row.querySelector('[data-tide-height]').value || 0)
+        time: row.querySelector('[data-tide-time]').value,
+        height: row.querySelector('[data-tide-height]').value
       }))
     };
   }
@@ -94,7 +96,8 @@
   }
 
   function tideEventsForEngine(plan = readTidePlan()) {
-    return plan.events.map((e, i) => ({ minute: timeToMinutes(e.time), height: Number(e.height), label: ['LW 1','HW 1','LW 2','HW 2'][i] || `Tide ${i + 1}` }));
+    // A row without a time or a height is not an event (some days have only three), not a 0.00 m tide at 00:00.
+    return plan.events.filter(e => e.time && e.height !== '').map(e => ({ minute: timeToMinutes(e.time), height: Number(e.height) }));
   }
 
   function toast(text) {
@@ -116,7 +119,7 @@
 
   function setStatus(status) {
     const badge = $('#statusBadge');
-    badge.className = 'status-badge ' + status.toLowerCase();
+    badge.className = 'status-badge ' + (status === 'CHECK INPUT' ? 'fail' : status.toLowerCase());
     badge.textContent = status === 'TIGHT' ? 'TIGHT MARGIN' : status;
   }
 
@@ -125,17 +128,21 @@
     el.textContent = status === 'TIGHT' ? 'TIGHT MARGIN' : status;
   }
 
+  function draftEnd(r) {
+    return r.trim > 0 ? 'aft' : r.trim < 0 ? 'forward' : 'even keel';
+  }
+
   function breakdownHTML(r) {
     const allowanceTotal = r.squat + r.heelAllowance + r.waveAllowance + r.surveyAllowance + r.otherAllowance;
     const rows = [
       ['Charted depth', `+ ${fmt(r.input.chartedDepth)} m`],
       ['Tide height', `${r.input.tideHeight >= 0 ? '+' : '−'} ${fmt(Math.abs(r.input.tideHeight))} m`],
       ['Total water depth', `${fmt(r.totalDepth)} m`, 'total'],
-      ['Mean draft', `− ${fmt(r.meanDraft)} m`],
+      [`Deepest draft (${draftEnd(r)})`, `− ${fmt(r.deepestDraft)} m`],
       ['Density / manual draft correction', `${r.densityDraftCorrection >= 0 ? '−' : '+'} ${fmt(Math.abs(r.densityDraftCorrection))} m`],
       ['Gross static UKC', `${fmt(r.grossUKC)} m`, 'total'],
       ['Squat', `− ${fmt(r.squat)} m`],
-      ['Heel / list allowance', `− ${fmt(r.heelAllowance)} m`],
+      [r.input.heelAllowanceManual > 0 && r.input.heelAngle ? 'Heel / list allowance (override; heel angle not used)' : 'Heel / list allowance', `− ${fmt(r.heelAllowance)} m`],
       ['Wave allowance', `− ${fmt(r.waveAllowance)} m`],
       ['Survey / CATZOC allowance', `− ${fmt(r.surveyAllowance)} m`],
       ['Other allowance', `− ${fmt(r.otherAllowance)} m`],
@@ -200,6 +207,7 @@
     const ratio = clamp(b.effectiveAirDraft / Math.max(0.1, b.currentVerticalClearance), 0, 1.2);
     const topY = waterY - ratio * span;
     $('#bridgeMastTop').setAttribute('y1', topY); $('#bridgeMastTop').setAttribute('y2', topY);
+    $('#bridgeMast').setAttribute('y2', Math.min(245, topY)); $('#bridgeAirDraftLine').setAttribute('y1', topY);
     $('#bridgeGapLine').setAttribute('y2', topY);
     $('#bridgeClearanceLabel').textContent = `Current bridge clearance ${fmt(b.currentVerticalClearance)} m`;
     $('#bridgeAirDraftLabel').textContent = `Effective air-draft envelope ${fmt(b.effectiveAirDraft)} m`;
@@ -215,6 +223,7 @@
         : `δ = Cb × V² / 100 = <b>${fmt(r.squat,3)} m</b>`;
     const rows = [
       ['Mean draft', `T = (TF + TA) / 2 = (${fmt(r.input.draftForward)} + ${fmt(r.input.draftAft)}) / 2 = <b>${fmt(r.meanDraft,3)} m</b>`],
+      ['Adjusted draft', `Tadjusted = max(TF, TA) + density / manual correction = ${fmt(r.deepestDraft)} ${r.densityDraftCorrection >= 0 ? '+' : '−'} ${fmt(Math.abs(r.densityDraftCorrection),3)} = <b>${fmt(r.adjustedDraft,3)} m</b>`],
       ['Block coefficient', r.input.cbOverride > 0 ? `Cb override = <b>${fmt(r.cb,3)}</b>` : `Cb = (Δ / ρ) / (LBP × B × T) = <b>${fmt(r.cb,3)}</b>`],
       ['Barrass width of influence', `Wᵢ = B × [7.7 + 20(1 − Cb)²] = <b>${fmt(r.widthInfluence,1)} m</b>`],
       ['Blockage factor', `S = (B × T) / (W × H) = <b>${fmt(r.blockage,4)}</b> (${fmt(r.blockage*100,2)}%)`],
@@ -249,9 +258,10 @@
   }
 
   function renderSquatTable(input) {
-    const center=Math.max(5,input.chartedDepth),depthStart=Math.max(5,Math.floor(center-3)),depths=Array.from({length:9},(_,i)=>depthStart+i),speeds=[4,6,8,10,12,14,16,18,20],matrix=E.squatMatrix(input,depths,speeds);
-    let html='<thead><tr><th>Depth \\ Speed</th>'+speeds.map(v=>`<th>${v} kn</th>`).join('')+'</tr></thead><tbody>';
-    for(const row of matrix){html+=`<tr><td class="depth">${fmt(row.depth,1)} m</td>`;for(const c of row.cells){const current=Math.abs(row.depth-input.chartedDepth)<.51&&Math.abs(c.speed-input.speed)<1.1;html+=`<td class="${c.safe?'cell-safe':'cell-unsafe'} ${current?'cell-current':''}" title="Dynamic UKC ${fmt(c.dynamicUKC)} m">${fmt(c.squat,2)}</td>`}html+='</tr>'}$('#squatTable').innerHTML=html+'</tbody>';
+    const depthNow=input.chartedDepth+input.tideHeight,center=Math.max(5,depthNow),depthStart=Math.max(5,Math.floor(center-3)),depths=Array.from({length:9},(_,i)=>depthStart+i),speeds=[4,6,8,10,12,14,16,18,20],matrix=E.squatMatrix(input,depths,speeds);
+    const nearest=(list,v)=>list.reduce((a,b)=>Math.abs(b-v)<Math.abs(a-v)?b:a),depthCell=nearest(depths,depthNow),speedCell=nearest(speeds,input.speed);
+    let html='<thead><tr><th>Total depth \\ Speed</th>'+speeds.map(v=>`<th>${v} kn</th>`).join('')+'</tr></thead><tbody>';
+    for(const row of matrix){html+=`<tr><td class="depth">${fmt(row.depth,1)} m</td>`;for(const c of row.cells){const current=row.depth===depthCell&&c.speed===speedCell;html+=`<td class="${c.safe?'cell-safe':'cell-unsafe'} ${current?'cell-current':''}" title="Dynamic UKC ${fmt(c.dynamicUKC)} m">${fmt(c.squat,2)}</td>`}html+='</tr>'}$('#squatTable').innerHTML=html+'</tbody>';
   }
 
   function updateTideChart(series, bridgeEnabled) {
@@ -271,10 +281,16 @@
   function renderTidePlanner(input) {
     const plan = readTidePlan();
     const events = tideEventsForEngine(plan);
-    const series = E.tideWindowSeries(input, events, {
-      startMinute: timeToMinutes(plan.start), durationMinutes: plan.duration*60, stepMinutes: plan.step, maxSpeed: plan.maxSpeed
-    });
-    const windows = E.safeWindows(series, plan.step);
+    const usable = events.length >= 2;
+    $('.tide-panel').classList.toggle('no-tide-data', !usable);
+    if (!usable) {
+      $('#safeWindowCount').textContent = '—';
+      $('#tideWindows').innerHTML = '<article class="window-card fail"><span>NOT ENOUGH TIDE DATA</span><b>Enter at least two prediction events, each with a time and a height.</b></article>';
+      return;
+    }
+    const options = { startMinute: timeToMinutes(plan.start), durationMinutes: plan.duration*60, stepMinutes: plan.step, maxSpeed: plan.maxSpeed };
+    const series = E.tideWindowSeries(input, events, options);
+    const windows = E.safeWindows(input, events, options);
     $('#safeWindowCount').textContent = windows.length;
     updateTideChart(series, Number(input.bridgeEnabled) > 0.5);
 
@@ -282,25 +298,27 @@
     if (!windows.length) {
       cards.innerHTML = '<article class="window-card fail"><span>NO COMBINED SAFE WINDOW</span><b>Current speed / constraints cannot be satisfied during this planning interval.</b><small>Try a lower transit speed, revise the tide events, or review the entered allowances and approved limits.</small></article>';
     } else {
-      cards.innerHTML = windows.map((w,i)=>`<article class="window-card"><span>SAFE WINDOW ${i+1}</span><b>${formatClock(w.startMinute)} → ${formatClock(w.endMinute)}</b><small>${fmt(w.durationMinutes/60,1)} h · worst speed ceiling ${fmt(w.minimumSpeedCeiling,1)} kn · limiting: ${esc(w.limiting)}</small><div><em>Min UKC margin</em><strong>${fmt(w.minimumUKCMargin)} m</strong>${Number.isFinite(w.minimumAirMargin)?`<em>Min air margin</em><strong>${fmt(w.minimumAirMargin)} m</strong>`:''}</div></article>`).join('');
+      cards.innerHTML = windows.map((w,i)=>`<article class="window-card"><span>SAFE WINDOW ${i+1}</span><b>${formatClock(w.startMinute)} → ${formatClock(w.endMinute)}</b><small>${fmt(w.durationMinutes/60,1)} h · worst speed ceiling ${fmtDown(w.minimumSpeedCeiling)} kn · limiting: ${esc(w.limiting)}</small><div><em>Min UKC margin</em><strong>${fmt(w.minimumUKCMargin)} m</strong>${Number.isFinite(w.minimumAirMargin)?`<em>Min air margin</em><strong>${fmt(w.minimumAirMargin)} m</strong>`:''}</div></article>`).join('');
     }
 
     const sampleEvery = Math.max(1, Math.round(60 / plan.step));
     const rows = series.filter((_,i)=>i%sampleEvery===0 || i===series.length-1);
     let html='<thead><tr><th>Time</th><th>Tide</th><th>Dynamic UKC</th><th>UKC margin</th><th>Bridge clearance</th><th>Air margin</th><th>Speed ceiling</th><th>Status</th></tr></thead><tbody>';
-    for(const p of rows){html+=`<tr><td>${formatClock(p.minute)}</td><td>${fmt(p.tide)} m</td><td>${fmt(p.dynamicUKC)} m</td><td class="${p.ukcMargin>=0?'positive-text':'negative-text'}">${fmt(p.ukcMargin)} m</td><td>${Number.isFinite(p.bridgeClearance)?fmt(p.bridgeClearance)+' m':'—'}</td><td class="${p.airMargin==null?'':p.airMargin>=0?'positive-text':'negative-text'}">${p.airMargin==null?'—':fmt(p.airMargin)+' m'}</td><td>${fmt(p.safeSpeed,1)} kn</td><td><span class="window-pill ${p.safe?'safe':'unsafe'}">${p.safe?'SAFE':'NO-GO'}</span></td></tr>`}html+='</tbody>';$('#tideTable').innerHTML=html;
+    for(const p of rows){html+=`<tr><td>${formatClock(p.minute)}</td><td>${fmt(p.tide)} m</td><td>${fmt(p.dynamicUKC)} m</td><td class="${p.ukcMargin>=0?'positive-text':'negative-text'}">${fmt(p.ukcMargin)} m</td><td>${Number.isFinite(p.bridgeClearance)?fmt(p.bridgeClearance)+' m':'—'}</td><td class="${p.airMargin==null?'':p.airMargin>=0?'positive-text':'negative-text'}">${p.airMargin==null?'—':fmt(p.airMargin)+' m'}</td><td>${fmtDown(p.safeSpeed)} kn</td><td><span class="window-pill ${p.safe?'safe':'unsafe'}">${p.safe?'SAFE':'NO-GO'}</span></td></tr>`}html+='</tbody>';$('#tideTable').innerHTML=html;
   }
 
-  function renderScenarios(){const host=$('#scenarioCards');if(!state.scenarios.length){host.innerHTML='<div class="scenario-card"><h3>No comparison scenarios yet</h3><p class="help">Tune the passage inputs, then add the current condition to compare tide, speed, UKC and bridge clearance side by side.</p></div>';return}host.innerHTML=state.scenarios.map((s,i)=>{const r=E.calculate(s.input);return `<article class="scenario-card"><h3>${esc(s.name)}</h3><dl><dt>Depth + tide</dt><dd>${fmt(r.totalDepth)} m</dd><dt>Speed</dt><dd>${fmt(s.input.speed,1)} kn</dd><dt>Adjusted draft</dt><dd>${fmt(r.adjustedDraft)} m</dd><dt>Squat</dt><dd>${fmt(r.squat)} m</dd><dt>Dynamic UKC</dt><dd>${fmt(r.dynamicUKC)} m</dd><dt>UKC status</dt><dd>${r.status}</dd><dt>Air margin</dt><dd>${r.bridge.enabled?fmt(r.bridge.margin)+' m':'—'}</dd><dt>Overall</dt><dd>${r.overallStatus}</dd></dl><div class="card-actions"><button data-load-scenario="${i}">Load</button><button data-delete-scenario="${i}">Delete</button></div></article>`}).join('')}
+  function renderScenarios(){const host=$('#scenarioCards');if(!state.scenarios.length){host.innerHTML='<div class="scenario-card"><h3>No comparison scenarios yet</h3><p class="help">Tune the passage inputs, then add the current condition to compare tide, speed, UKC and bridge clearance side by side.</p></div>';return}host.innerHTML=state.scenarios.map((s,i)=>{const r=E.calculate(s.input),valid=!E.validate(s.input).length;return `<article class="scenario-card"><h3>${esc(s.name)}</h3><dl><dt>Depth + tide</dt><dd>${fmt(r.totalDepth)} m</dd><dt>Speed</dt><dd>${fmt(s.input.speed,1)} kn</dd><dt>Adjusted draft</dt><dd>${fmt(r.adjustedDraft)} m</dd><dt>Squat</dt><dd>${fmt(r.squat)} m</dd><dt>Dynamic UKC</dt><dd>${fmt(r.dynamicUKC)} m</dd><dt>UKC status</dt><dd>${valid?r.status:'CHECK INPUT'}</dd><dt>Air margin</dt><dd>${r.bridge.enabled?fmt(r.bridge.margin)+' m':'—'}</dd><dt>Overall</dt><dd>${valid?r.overallStatus:'CHECK INPUT'}</dd></dl><div class="card-actions"><button data-load-scenario="${i}">Load</button><button data-delete-scenario="${i}">Delete</button></div></article>`}).join('')}
 
   function recalc(){
-    const input=readForm();updateFormulaNote();const errors=E.validate(input);$('#errors').classList.toggle('hidden',!errors.length);$('#errors').innerHTML=errors.map(x=>`<div>• ${esc(x)}</div>`).join('');if(errors.length)return;
+    const input=readForm();updateFormulaNote();const errors=E.validate(input);$('#errors').classList.toggle('hidden',!errors.length);$('#errors').innerHTML=errors.map(x=>`<div>• ${esc(x)}</div>`).join('');
+    // Results of the previous input must not stay on screen as if they belonged to this one.
+    $('.layout').classList.toggle('invalid-input',errors.length>0);if(errors.length){setStatus('CHECK INPUT');return}
     const r=E.calculate(input),safe=E.maxSafeSpeed(input,Math.max(25,input.speed+5));setStatus(r.overallStatus);
     $('#dynamicUKC').textContent=fmt(r.dynamicUKC);$('#margin').textContent=`${r.margin>=0?'+':'−'}${fmt(Math.abs(r.margin))}`;
     $('#airMargin').textContent=r.bridge.enabled?`${r.bridge.margin>=0?'+':'−'}${fmt(Math.abs(r.bridge.margin))}`:'—';
     statusText($('#ukcStatus'),r.status);statusText($('#bridgeStatus'),r.bridge.enabled?r.bridge.status:'N/A');
     $('#breakdown').innerHTML=breakdownHTML(r);$('#bridgeBreakdown').innerHTML=bridgeBreakdownHTML(r);
-    $('#safeSpeed').textContent=fmt(safe.speed,1);$('#speedReason').textContent=safe.reason;$('#cbValue').textContent=fmt(r.cb,3);$('#widthInfluence').textContent=`${fmt(r.widthInfluence,1)} m`;$('#effectiveWidth').textContent=`${fmt(r.effectiveWidth,1)} m`;$('#blockage').textContent=`${fmt(r.blockage*100,2)}%`;
+    $('#safeSpeed').textContent=fmtDown(safe.speed);$('#speedReason').textContent=safe.reason;$('#cbValue').textContent=fmt(r.cb,3);$('#widthInfluence').textContent=`${fmt(r.widthInfluence,1)} m`;$('#effectiveWidth').textContent=`${fmt(r.effectiveWidth,1)} m`;$('#blockage').textContent=`${fmt(r.blockage*100,2)}%`;
     $('#formulaTrace').innerHTML=traceHTML(r);updateDiagram(r);updateBridgeDiagram(r);updateCharts(input,r);renderSquatTable(input);renderTidePlanner(input)
   }
 
@@ -309,7 +327,7 @@
   function saveCurrent(){localStorage.setItem('ukcPlannerCurrent',JSON.stringify({input:readForm(),tidePlan:readTidePlan()}));toast('Passage and tidal plan saved locally')}
 
   function useCurrentTideEvent(){
-    const rows=$$('#tideEvents .tide-event');
+    const rows=$$('#tideEvents .tide-event').filter(row=>row.querySelector('[data-tide-time]').value);
     if(!rows.length)return;
     const now=new Date(),mins=now.getHours()*60+now.getMinutes();let best=rows[0],bestD=Infinity;
     for(const row of rows){const t=timeToMinutes(row.querySelector('[data-tide-time]').value),d=Math.min(Math.abs(t-mins),1440-Math.abs(t-mins));if(d<bestD){best=row;bestD=d}}
