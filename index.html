@@ -58,7 +58,7 @@
             <label>Current tide height <span>m above chart datum</span><input data-field="tideHeight" type="number" step="0.01"></label>
             <label>Speed through water <span>kn</span><input data-field="speed" type="number" step="0.1"></label>
             <label>Water density <span>t/m³</span><input data-field="waterDensity" type="number" step="0.001"></label>
-            <label>Channel width <span>m; 0 = Barrass width</span><input data-field="channelWidth" type="number" step="0.1"></label>
+            <label>Channel width <span>m; 0 = open water</span><input data-field="channelWidth" type="number" step="0.1"></label>
             <label>FWA <span>mm</span><input data-field="fwaMm" type="number" step="1"></label>
           </div>
         </fieldset>
@@ -171,16 +171,16 @@
           <rect x="352" y="76" width="28" height="24" fill="#65b8d4"/><rect x="390" y="76" width="28" height="24" fill="#65b8d4"/><rect x="428" y="76" width="28" height="24" fill="#65b8d4"/>
           <rect x="0" y="380" width="800" height="80" fill="#8e7650"/>
           <line x1="70" y1="88" x2="730" y2="88" stroke="#d9f4ff" stroke-width="3"/>
-          <line id="keelLine" x1="100" y1="284" x2="700" y2="284" stroke="#17232c" stroke-width="2" stroke-dasharray="8 7"/>
-          <line id="squatLine" x1="100" y1="310" x2="700" y2="310" stroke="#ffb84d" stroke-width="3" stroke-dasharray="8 7"/>
-          <line id="allowanceLine" x1="100" y1="340" x2="700" y2="340" stroke="#ff6b6b" stroke-width="3" stroke-dasharray="8 7"/>
+          <line id="keelLine" x1="60" y1="284" x2="550" y2="284" stroke="#d9f4ff" stroke-width="2" stroke-dasharray="8 7"/>
+          <line id="squatLine" x1="60" y1="310" x2="550" y2="310" stroke="#ffb84d" stroke-width="3" stroke-dasharray="8 7"/>
+          <line id="allowanceLine" x1="60" y1="340" x2="550" y2="340" stroke="#ff6b6b" stroke-width="3" stroke-dasharray="8 7"/>
           <g font-family="system-ui, sans-serif" font-size="19" fill="#16232b">
             <text x="26" y="42" font-size="23" font-weight="700">Dynamic UKC cross-section</text>
-            <text id="diagramDepth" x="34" y="115">Total depth</text>
-            <text id="diagramDraft" x="565" y="250">Draft</text>
-            <text id="diagramSquat" x="565" y="307">Squat</text>
-            <text id="diagramAllowances" x="565" y="338">Allowances</text>
-            <text id="diagramUKC" x="565" y="372" font-weight="700">Dynamic UKC</text>
+            <text id="diagramDepth" x="26" y="115" fill="#fff">Total depth</text>
+            <text id="diagramDraft" x="565" y="250" fill="#d9f4ff">Draft</text>
+            <text id="diagramSquat" x="565" y="282" fill="#ffc870">Squat</text>
+            <text id="diagramAllowances" x="565" y="314" fill="#ffa3a3">Allowances</text>
+            <text id="diagramUKC" x="565" y="352" font-weight="700" fill="#fff">Dynamic UKC</text>
           </g>
         </svg>
       </div>
@@ -197,18 +197,18 @@
           <path d="M255 336 H550 L530 360 Q405 386 275 360 Z" fill="#273039"/>
           <rect x="340" y="245" width="120" height="91" rx="5" fill="#fafcfc" stroke="#273039" stroke-width="4"/>
           <rect x="365" y="266" width="24" height="20" fill="#66b8d2"/><rect x="401" y="266" width="24" height="20" fill="#66b8d2"/>
-          <line x1="400" y1="245" x2="400" y2="150" stroke="#273039" stroke-width="6"/>
+          <line id="bridgeMast" x1="400" y1="245" x2="400" y2="150" stroke="#273039" stroke-width="6"/>
           <line id="bridgeMastTop" x1="365" y1="150" x2="435" y2="150" stroke="#f06f70" stroke-width="4" stroke-dasharray="8 6"/>
           <line x1="90" y1="336" x2="710" y2="336" stroke="#d8f5ff" stroke-width="3"/>
           <line x1="655" y1="103" x2="655" y2="336" stroke="#1a789b" stroke-width="4"/>
-          <line x1="620" y1="150" x2="620" y2="336" stroke="#e09e43" stroke-width="4"/>
+          <line id="bridgeAirDraftLine" x1="620" y1="150" x2="620" y2="336" stroke="#e09e43" stroke-width="4"/>
           <line id="bridgeGapLine" x1="575" y1="103" x2="575" y2="150" stroke="#42a96f" stroke-width="6"/>
           <g font-family="system-ui, sans-serif" fill="#19252c">
-            <text x="26" y="38" font-size="23" font-weight="700">Overhead clearance envelope</text>
-            <text id="bridgeClearanceLabel" x="505" y="124" font-size="18">Current bridge clearance</text>
-            <text id="bridgeAirDraftLabel" x="455" y="260" font-size="18">Effective air draft</text>
-            <text id="bridgeGapLabel" x="455" y="170" font-size="18" font-weight="700">Available gap</text>
-            <text id="bridgeTideLabel" x="35" y="365" font-size="18">Tide</text>
+            <text x="120" y="42" font-size="23" font-weight="700">Overhead clearance envelope</text>
+            <text id="bridgeClearanceLabel" x="26" y="135" font-size="17" fill="#14637f">Current bridge clearance</text>
+            <text id="bridgeAirDraftLabel" x="26" y="163" font-size="17" fill="#8f5510">Effective air draft</text>
+            <text id="bridgeGapLabel" x="26" y="191" font-size="17" font-weight="700" fill="#22683f">Available gap</text>
+            <text id="bridgeTideLabel" x="26" y="425" font-size="18" fill="#fff">Tide</text>
           </g>
         </svg>
       </div>
@@ -238,14 +238,14 @@
             <label>Calculation step <span>minutes</span><input id="tideStep" data-tide-setting="step" type="number" min="5" max="60" step="5" value="10"></label>
             <label>Speed ceiling scan <span>kn</span><input id="tideMaxSpeed" data-tide-setting="maxSpeed" type="number" min="5" max="30" value="20"></label>
           </div>
-          <div class="tide-events-head"><div><span>Prediction events</span><small>Use official HW/LW predictions. Interpolation is a smooth planning approximation between entered extrema.</small></div><button id="applyCurrentTide" class="tiny">Use current tide near now</button></div>
+          <div class="tide-events-head"><div><span>Prediction events</span><small>Use official HW/LW predictions. Interpolation is a smooth planning approximation between entered extrema. Leave a row blank if the day has fewer events. The same events repeat every 24 h, so past the last one the plan is only a rough guide.</small></div><button id="applyCurrentTide" class="tiny">Use current tide near now</button></div>
           <div class="tide-events" id="tideEvents">
             <div class="tide-event"><span>LW 1</span><input data-tide-time type="time" value="00:30"><input data-tide-height type="number" step="0.01" value="0.40"><em>m</em></div>
             <div class="tide-event"><span>HW 1</span><input data-tide-time type="time" value="06:45"><input data-tide-height type="number" step="0.01" value="2.40"><em>m</em></div>
             <div class="tide-event"><span>LW 2</span><input data-tide-time type="time" value="13:05"><input data-tide-height type="number" step="0.01" value="0.50"><em>m</em></div>
             <div class="tide-event"><span>HW 2</span><input data-tide-time type="time" value="19:20"><input data-tide-height type="number" step="0.01" value="2.50"><em>m</em></div>
           </div>
-          <div class="tide-note"><strong>Combined constraint:</strong> a time is marked safe only when dynamic UKC and the enabled bridge air-clearance requirement are both satisfied at the current passage speed.</div>
+          <div class="tide-note"><strong>Combined constraint:</strong> a time is marked safe only when dynamic UKC and the enabled bridge air-clearance requirement are both satisfied at the current passage speed. Windows are checked minute by minute; the calculation step only sets the chart and table detail.</div>
         </div>
         <div class="tide-chart-card"><canvas id="tideChart"></canvas></div>
       </div>

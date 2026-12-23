@@ -48,9 +48,10 @@
   }
 
   function effectiveChannelWidth(i, cb) {
+    // Beyond the width of influence the banks no longer matter, so a wider channel must not lower the squat.
     const entered = n(i.channelWidth);
-    if (entered > 0) return entered;
-    return widthOfInfluence(i, cb);
+    const influence = widthOfInfluence(i, cb);
+    return entered > 0 ? Math.min(entered, influence) : influence;
   }
 
   function blockageFactor(i, cb, waterDepth) {
@@ -155,8 +156,10 @@
     const aft = Math.max(0, n(i.draftAft));
     const md = (forward + aft) / 2;
     const totalDepth = n(i.chartedDepth) + n(i.tideHeight);
+    // The deepest end touches first: mean draft is only for Cb and blockage, never for clearance.
+    const deepestDraft = Math.max(forward, aft);
     const densityCorr = densityDraftCorrection(i) + n(i.manualDraftCorrection);
-    const adjustedDraft = md + densityCorr;
+    const adjustedDraft = deepestDraft + densityCorr;
     const grossUKC = totalDepth - adjustedDraft;
     const squatData = squatAtSpeed(i, n(i.speed), totalDepth);
     const heel = heelAllowance(i);
@@ -171,7 +174,7 @@
     const overallStatus = status === 'FAIL' || bridge.status === 'FAIL' ? 'FAIL' : status === 'TIGHT' || bridge.status === 'TIGHT' ? 'TIGHT' : 'PASS';
 
     return {
-      input: i, meanDraft: md, totalDepth, densityDraftCorrection: densityCorr, adjustedDraft, grossUKC,
+      input: i, meanDraft: md, deepestDraft, totalDepth, densityDraftCorrection: densityCorr, adjustedDraft, grossUKC,
       squat: squatData.squat, squatMethod: squatData.method, cb: squatData.cb,
       widthInfluence: squatData.widthInfluence, effectiveWidth: squatData.effectiveWidth, blockage: squatData.blockage,
       heelAllowance: heel, waveAllowance: wave, surveyAllowance: survey, otherAllowance: other,
@@ -259,55 +262,63 @@
     return prev.height + (next.height - prev.height) * cosine;
   }
 
+  function tidePoint(input, events, minute) {
+    const tide = tideHeightAt(events, minute);
+    const r = calculate({ ...input, tideHeight: tide });
+    return {
+      minute, tide, ukcMargin: r.margin, dynamicUKC: r.dynamicUKC, requiredUKC: r.requiredUKC,
+      airMargin: r.bridge.enabled ? r.bridge.margin : null,
+      bridgeClearance: r.bridge.enabled ? r.bridge.currentVerticalClearance : null,
+      safe: constraintMargin(r) >= 0
+    };
+  }
+
+  function planRange(options) {
+    return {
+      start: n(options.startMinute, 0),
+      duration: clamp(n(options.durationMinutes, MINUTES_PER_DAY), 30, 3 * MINUTES_PER_DAY),
+      maxSpeed: clamp(n(options.maxSpeed, 25), 1, 40)
+    };
+  }
+
+  // Points for the chart and the table, at the step the user picked.
   function tideWindowSeries(input, events, options = {}) {
-    const startMinute = n(options.startMinute, 0);
-    const durationMinutes = clamp(n(options.durationMinutes, MINUTES_PER_DAY), 30, 3 * MINUTES_PER_DAY);
+    const { start, duration, maxSpeed } = planRange(options);
     const stepMinutes = clamp(n(options.stepMinutes, 10), 1, 120);
-    const maxSpeed = clamp(n(options.maxSpeed, 25), 1, 40);
     const out = [];
-    for (let elapsed = 0; elapsed <= durationMinutes + 1e-9; elapsed += stepMinutes) {
-      const minute = startMinute + elapsed;
-      const tide = tideHeightAt(events, minute);
-      const r = calculate({ ...input, tideHeight: tide });
-      const speed = maxSafeSpeed({ ...input, tideHeight: tide }, maxSpeed);
-      const airMargin = r.bridge.enabled ? r.bridge.margin : null;
-      const safe = r.margin >= 0 && (!r.bridge.enabled || r.bridge.margin >= 0);
-      let limiting = 'UKC';
-      if (r.bridge.enabled && r.bridge.margin < r.margin) limiting = 'Air clearance';
-      out.push({
-        minute, elapsed, tide, ukcMargin: r.margin, dynamicUKC: r.dynamicUKC, requiredUKC: r.requiredUKC,
-        airMargin, bridgeClearance: r.bridge.enabled ? r.bridge.currentVerticalClearance : null,
-        safeSpeed: speed.speed, safe, limiting
-      });
+    for (let elapsed = 0; elapsed <= duration + 1e-9; elapsed += stepMinutes) {
+      const p = tidePoint(input, events, start + elapsed);
+      out.push({ ...p, elapsed, safeSpeed: maxSafeSpeed({ ...input, tideHeight: p.tide }, maxSpeed).speed });
     }
     return out;
   }
 
-  function safeWindows(series, stepMinutes = 10) {
-    const points = Array.isArray(series) ? series : [];
-    const windows = [];
-    let current = null;
-    for (let idx = 0; idx < points.length; idx++) {
-      const p = points[idx];
-      if (p.safe && !current) current = { startMinute: p.minute, endMinute: p.minute, points: [p] };
-      else if (p.safe && current) { current.endMinute = p.minute; current.points.push(p); }
-      if ((!p.safe || idx === points.length - 1) && current) {
-        if (p.safe && idx === points.length - 1) current.endMinute = p.minute;
-        else current.endMinute = Math.max(current.startMinute, points[Math.max(0, idx - 1)].minute + stepMinutes);
-        const speeds = current.points.map(x => x.safeSpeed);
-        const ukcMargins = current.points.map(x => x.ukcMargin);
-        const airMargins = current.points.map(x => x.airMargin).filter(Number.isFinite);
-        current.durationMinutes = Math.max(0, current.endMinute - current.startMinute);
-        current.minimumSpeedCeiling = speeds.length ? Math.min(...speeds) : 0;
-        current.minimumUKCMargin = ukcMargins.length ? Math.min(...ukcMargins) : NaN;
-        current.minimumAirMargin = airMargins.length ? Math.min(...airMargins) : null;
-        current.limiting = current.points.reduce((acc, x) => x.limiting === 'Air clearance' ? 'Air clearance' : acc, 'UKC');
-        delete current.points;
-        windows.push(current);
-        current = null;
-      }
+  // Always scanned minute by minute, whatever the display step: a coarse step can jump over a short
+  // NO-GO period. Both ends of a window are minutes that were themselves checked as safe.
+  function safeWindows(input, events, options = {}) {
+    const { start, duration, maxSpeed } = planRange(options);
+    const runs = [];
+    let run = null;
+    for (let elapsed = 0; elapsed <= duration; elapsed++) {
+      const p = tidePoint(input, events, start + elapsed);
+      if (!p.safe) { run = null; continue; }
+      if (!run) runs.push(run = { first: p, last: p, worstUKC: p, worstAir: p });
+      run.last = p;
+      if (p.ukcMargin < run.worstUKC.ukcMargin) run.worstUKC = p;
+      if (p.airMargin !== null && p.airMargin < run.worstAir.airMargin) run.worstAir = p;
     }
-    return windows;
+    return runs.map(({ first, last, worstUKC, worstAir }) => {
+      const ceiling = p => maxSafeSpeed({ ...input, tideHeight: p.tide }, maxSpeed).speed;
+      return {
+        startMinute: first.minute,
+        endMinute: last.minute,
+        durationMinutes: last.minute - first.minute,
+        minimumSpeedCeiling: Math.min(ceiling(worstUKC), ceiling(worstAir)),
+        minimumUKCMargin: worstUKC.ukcMargin,
+        minimumAirMargin: worstAir.airMargin,
+        limiting: worstAir.airMargin !== null && worstAir.airMargin < worstUKC.ukcMargin ? 'Air clearance' : 'UKC'
+      };
+    });
   }
 
   function validate(input) {
@@ -319,6 +330,14 @@
     if (n(input.chartedDepth) <= 0) errors.push('Charted depth must be greater than zero.');
     if (n(input.chartedDepth) + n(input.tideHeight) <= 0) errors.push('Total water depth must be greater than zero.');
     if (n(input.waterDensity) < 0.95 || n(input.waterDensity) > 1.05) errors.push('Water density should normally be between 0.950 and 1.050 t/m³.');
+    if (input.catzoc === 'D' || input.catzoc === 'U') {
+      const depth = n(input.chartedDepth) + n(input.tideHeight);
+      const floor = surveyAllowance({ catzoc: 'C' }, depth);
+      if (n(input.surveyAllowanceManual) < floor) {
+        const shown = (Math.ceil(floor * 100 - 1e-6) / 100).toFixed(2);
+        errors.push(`CATZOC ${input.catzoc} is worse than C, so the survey allowance must be at least ${shown} m (the CATZOC C value). Choose Manual if you have a better survey.`);
+      }
+    }
     if (n(input.bridgeEnabled) > 0.5) {
       if (n(input.chartedBridgeClearance) <= 0) errors.push('Charted bridge vertical clearance must be greater than zero when overhead clearance is enabled.');
       if (n(input.airDraft) <= 0) errors.push('Vessel air draft must be greater than zero when overhead clearance is enabled.');

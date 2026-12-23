@@ -15,11 +15,11 @@ A browser-based planning and training tool for Dynamic Under Keel Clearance (UKC
 
 **Under keel clearance and squat**
 
-- Static and dynamic UKC breakdown from forward/aft drafts and mean draft
+- Static and dynamic UKC breakdown from the deepest draft (forward or aft); mean draft is used only for the block coefficient and blockage
 - Density (dock-water) draft correction using the FWA
 - Block coefficient from LBP, beam, draft and displacement, or a manual Cb override
 - Three squat models: Barrass empirical blockage model, a simple confined-water estimate and a simple open-water estimate
-- Barrass width of influence and sectional blockage factor
+- Barrass width of influence and sectional blockage factor; a channel wider than that is treated as open water
 - Allowances for heel/list, waves, survey accuracy (CATZOC A1-C, or a manual value) and others
 - UKC policy as a fixed value and/or a percentage of draft
 
@@ -37,7 +37,7 @@ A browser-based planning and training tool for Dynamic Under Keel Clearance (UKC
 
 **Tidal window planner**
 
-- Enter official high and low water predictions; the tool interpolates between them (cosine curve) and checks every time step against the UKC and bridge requirements
+- Enter official high and low water predictions; the tool interpolates between them (cosine curve) and checks every minute against the UKC and bridge requirements
 - Reports the safe windows, the limiting constraint, the worst margin in each window and the speed ceiling at that point
 
 **Workflow**
@@ -102,7 +102,8 @@ method, environmental allowances, company SMS requirements and all safety margin
 approved procedures and official publications.
 
 The tidal interpolation is an approximation for planning; official tide predictions remain
-the authoritative source. CATZOC D and U intentionally do not get a numeric accuracy value.
+the authoritative source. CATZOC D and U intentionally do not get a numeric accuracy value;
+the tool asks for a manual allowance that is at least the CATZOC C value.
 
 ## License
 

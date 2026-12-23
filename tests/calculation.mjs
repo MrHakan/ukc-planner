@@ -98,12 +98,40 @@ const series = E.tideWindowSeries(constrained, tideEvents, { startMinute:0, dura
 assert.ok(series.length > 100, 'tide window should generate a full time series');
 assert.ok(series.some(p=>p.safe), 'combined tide plan should contain a safe period');
 assert.ok(series.some(p=>!p.safe), 'combined tide plan should contain a no-go period');
-const windows = E.safeWindows(series, 10);
+const windows = E.safeWindows(constrained, tideEvents, { startMinute:0, durationMinutes:1440, maxSpeed:20 });
 assert.ok(windows.length >= 1, 'safe-window extraction should find at least one window');
 assert.ok(windows.every(w=>w.durationMinutes >= 0), 'safe windows must have non-negative durations');
 
+// Both constraints bite here: UKC around low water, the bridge around high water.
+const squeezed = { ...bridgeInput, speed:12, airDraft:58.8 };
+const isSafeAt = minute => E.constraintMargin(E.calculate({ ...squeezed, tideHeight:E.tideHeightAt(tideEvents, minute) })) >= 0;
+const squeezedWindows = E.safeWindows(squeezed, tideEvents, { startMinute:0, durationMinutes:1440, maxSpeed:20 });
+assert.ok(squeezedWindows.length >= 3, 'the bridge must split the high-water period into separate windows');
+for (const w of squeezedWindows) {
+  for (let m = w.startMinute; m <= w.endMinute; m++) assert.ok(isSafeAt(m), `minute ${m} is inside a safe window but is NO-GO`);
+  assert.ok(w.startMinute === 0 || !isSafeAt(w.startMinute - 1), 'window must start at the first safe minute');
+  assert.ok(w.endMinute === 1440 || !isSafeAt(w.endMinute + 1), 'window must end at the last safe minute');
+  assert.ok(w.minimumSpeedCeiling >= squeezed.speed, 'speed ceiling inside a safe window cannot be below the passage speed');
+  assert.equal(w.limiting, w.minimumAirMargin < w.minimumUKCMargin ? 'Air clearance' : 'UKC', 'limiting constraint is the one with the smaller margin');
+}
+
+const trimmed = E.calculate({ ...sample, draftForward:8.00, draftAft:10.07 });
+assert.ok(Math.abs(trimmed.meanDraft - r.meanDraft) < 1e-9, 'same mean draft as the sample');
+assert.ok(Math.abs((r.dynamicUKC - trimmed.dynamicUKC) - 1.00) < 1e-9, 'UKC must follow the deepest draft, not the mean draft');
+const byHead = E.calculate({ ...sample, draftForward:10.07, draftAft:8.00 });
+assert.ok(Math.abs(byHead.dynamicUKC - trimmed.dynamicUKC) < 1e-9, 'trim by the head counts the same way');
+
+const wide = E.calculate({ ...sample, channelWidth:5000 });
+assert.ok(Math.abs(wide.squat - r.squat) < 1e-12, 'a channel wider than the width of influence is open water, not zero squat');
+assert.ok(E.calculate({ ...sample, channelWidth:120 }).squat > r.squat, 'a narrow channel must increase squat');
+
 assert.deepEqual(E.validate(sample), []);
 assert.ok(E.validate({ ...sample, chartedDepth:0 }).length > 0, 'invalid water depth must be rejected');
+assert.equal(E.validate({ ...sample, catzoc:'C' }).length, 0);
+for (const catzoc of ['D', 'U']) {
+  assert.equal(E.validate({ ...sample, catzoc }).length, 1, `CATZOC ${catzoc} must not accept a smaller allowance than C`);
+  assert.equal(E.validate({ ...sample, catzoc, surveyAllowanceManual:3 }).length, 0);
+}
 assert.ok(E.validate({ ...sample, bridgeEnabled:1, chartedBridgeClearance:0, airDraft:50 }).length > 0, 'invalid bridge clearance must be rejected');
 
 console.log('UKC, bridge clearance and tidal-window regression tests passed.');
