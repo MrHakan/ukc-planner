@@ -6,7 +6,7 @@ A browser-based planning and training tool for Dynamic Under Keel Clearance (UKC
 ![JavaScript](https://img.shields.io/badge/javascript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
-![UKC Planner with vessel particulars and UKC / air-clearance results](docs/screenshot.webp)
+![UKC Planner showing the result, a scale section of the ship under a bridge and an enlarged view of the water under the keel](docs/screenshot.webp)
 
 > **Planning and training aid only.** This is not an ECDIS, an approved UKC management
 > system or a navigational instrument. See the [safety note](#safety-note).
@@ -26,8 +26,8 @@ A browser-based planning and training tool for Dynamic Under Keel Clearance (UKC
 **Speed advisor**
 
 - Maximum safe speed that still meets every enabled clearance requirement
-- Squat-vs-speed and UKC-vs-speed charts
-- Depth x speed squat matrix with the requirement highlighted
+- Squat and UKC against speed, with the highest speed within limits marked
+- Depth x speed squat table that includes the exact depth and speed of the passage
 
 **Bridge / overhead clearance**
 
@@ -43,8 +43,10 @@ A browser-based planning and training tool for Dynamic Under Keel Clearance (UKC
 **Workflow**
 
 - Formula trace for every key calculation
+- Scale section of the bridge, ship and seabed, and an enlarged view of what uses up the water under the keel
 - Scenario comparison, save/load in the browser and a printable report
-- Runs entirely in the browser; responsive layout
+- Day and night palettes, phone layout and keyboard-readable charts
+- Runs entirely in the browser and loads nothing from other sites
 
 ## Formulas used for bridge clearance
 
@@ -59,7 +61,7 @@ air-clearance margin     = physical gap - required air-clearance margin
 
 Open the [live app](https://mrhakan.github.io/ukc-planner/), enter the vessel particulars,
 waterway data and allowances, and read the UKC and air-clearance results. Use
-**Save Passage** to keep a scenario in the browser and **Print Report** for a paper copy.
+**Save passage** to keep a scenario in the browser and **Print** for a paper copy.
 
 Run it locally (no build step, no dependencies):
 
@@ -87,7 +89,9 @@ The GitHub Pages workflow runs these regression tests and a syntax check before 
 | --- | --- |
 | `index.html`, `styles.css` | UI |
 | `calc-engine.js` | UKC, squat, bridge-clearance and tidal-window calculations |
-| `app.js` | Form handling, charts, matrix, scenarios and report |
+| `visuals.js` | Scale drawings and charts (SVG, no library) |
+| `app.js` | Form handling, results, tables, scenarios and report |
+| `fonts/` | B612 and Saira Semi Condensed, under the SIL Open Font License |
 | `tests/calculation.mjs` | Regression tests for the calculation engine |
 
 ## Safety note

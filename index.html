@@ -3,277 +3,238 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0c2030">
+  <meta name="theme-color" content="#e4edf1">
   <meta name="description" content="Dynamic UKC, squat, tidal-window and bridge air-clearance planning calculator for training and passage-planning experiments.">
   <title>UKC Planner</title>
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preload" href="fonts/b612-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Before the first paint, so the night palette never flashes white on a dark bridge.
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('ukcPlannerTheme'); } catch (e) {}
+      document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day');
+    })();
+  </script>
 </head>
 <body>
-<div class="app-shell">
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">↕</div>
-      <div>
-        <h1>UKC Planner</h1>
-        <p>Dynamic UKC · Squat · Tidal Window · Bridge Air Clearance</p>
-      </div>
-    </div>
-    <div class="top-actions">
-      <button id="saveScenarioBtn">Save Passage</button>
-      <button id="resetBtn">Reset</button>
-      <button id="printBtn" class="primary">Print Report</button>
-    </div>
-  </header>
+<a class="skip" href="#now">Skip to result</a>
 
-  <div class="safety-banner">
-    <strong>Planning / training aid only.</strong>
-    Verify vessel particulars, official tide predictions, charted depths and vertical clearances, datum references, bridge notes, CATZOC interpretation, company UKC/air-draft policy and all safety allowances against approved bridge procedures and official publications before operational use.
+<header class="topbar">
+  <h1>UKC Planner</h1>
+  <nav aria-label="Sections">
+    <a href="#now">Now</a>
+    <a href="#tide">Tide window</a>
+    <a href="#speed">Speed</a>
+    <a href="#compare">Compare</a>
+    <a href="#working">Working</a>
+  </nav>
+  <div class="actions">
+    <div class="theme" role="group" aria-label="Display palette">
+      <button type="button" data-set-theme="day">Day</button>
+      <button type="button" data-set-theme="night">Night</button>
+    </div>
+    <button type="button" id="sampleBtn">Load example</button>
+    <button type="button" id="saveBtn">Save passage</button>
+    <button type="button" id="printBtn">Print</button>
   </div>
+</header>
 
-  <main class="layout">
-    <section class="panel inputs-panel">
-      <div class="panel-head">
-        <div><span class="eyebrow">INPUT DATA</span><h2>Vessel & Passage</h2></div>
-        <button id="sampleBtn" class="tiny">Load Example</button>
+<p class="notice"><strong>Planning and training aid only.</strong> Not an ECDIS or an approved UKC system. Check every value against official publications and your company's procedures.</p>
+
+<main class="layout" id="layout">
+
+  <section class="verdict" id="now" aria-labelledby="verdictTitle">
+    <div class="verdict-text" aria-live="polite">
+      <span class="badge" id="statusBadge">—</span>
+      <h2 id="verdictTitle">—</h2>
+      <p id="verdictAdvice"></p>
+      <ul id="errors" class="errors" hidden></ul>
+    </div>
+    <dl class="readouts" id="readouts">
+      <div><dt>UKC margin</dt><dd><b id="margin">—</b> m</dd><dd class="sub" id="ukcSub"></dd></div>
+      <div><dt>Air margin</dt><dd><b id="airMargin">—</b> <span id="airUnit">m</span></dd><dd class="sub" id="airSub"></dd></div>
+      <div><dt>Max speed</dt><dd><b id="safeSpeed">—</b> kn</dd><dd class="sub" id="speedSub"></dd></div>
+    </dl>
+  </section>
+
+  <form class="inputs" id="inputs" aria-label="Passage inputs" onsubmit="return false">
+    <div class="group knobs">
+      <h2>Passage</h2>
+      <div class="knob">
+        <label class="field"><span class="name">Speed through water</span><span class="control"><input data-field="speed" type="number" step="0.1" min="0" inputmode="decimal"><i>kn</i></span></label>
+        <input type="range" id="speedSlider" min="0" max="25" step="0.1" aria-label="Speed through water, slider">
+        <p class="hint" id="speedHint"></p>
       </div>
-
-      <div class="input-groups">
-        <fieldset>
-          <legend>Vessel particulars</legend>
-          <div class="grid-2">
-            <label>LBP <span>m</span><input data-field="lbp" type="number" step="0.1"></label>
-            <label>Beam <span>m</span><input data-field="beam" type="number" step="0.1"></label>
-            <label>Draft forward <span>m</span><input data-field="draftForward" type="number" step="0.01"></label>
-            <label>Draft aft <span>m</span><input data-field="draftAft" type="number" step="0.01"></label>
-            <label>Displacement <span>t</span><input data-field="displacement" type="number" step="1"></label>
-            <label>Cb override <span>optional</span><input data-field="cbOverride" type="number" step="0.001" min="0" max="1.2"></label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Waterway & motion</legend>
-          <div class="grid-2">
-            <label>Charted depth <span>m</span><input data-field="chartedDepth" type="number" step="0.01"></label>
-            <label>Current tide height <span>m above chart datum</span><input data-field="tideHeight" type="number" step="0.01"></label>
-            <label>Speed through water <span>kn</span><input data-field="speed" type="number" step="0.1"></label>
-            <label>Water density <span>t/m³</span><input data-field="waterDensity" type="number" step="0.001"></label>
-            <label>Channel width <span>m; 0 = open water</span><input data-field="channelWidth" type="number" step="0.1"></label>
-            <label>FWA <span>mm</span><input data-field="fwaMm" type="number" step="1"></label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Squat model</legend>
-          <label class="wide-label">Method
-            <select data-field="squatMethod">
-              <option value="barrass-blockage">Barrass empirical blockage</option>
-              <option value="simple-confined">Simple confined-water estimate</option>
-              <option value="simple-open">Simple open-water estimate</option>
-            </select>
-          </label>
-          <div class="formula-note" id="formulaNote"></div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Dynamic allowances</legend>
-          <div class="grid-2">
-            <label>Heel angle <span>deg</span><input data-field="heelAngle" type="number" step="0.1"></label>
-            <label>Heel allowance override <span>m</span><input data-field="heelAllowanceManual" type="number" step="0.01"></label>
-            <label>Wave allowance <span>m</span><input data-field="waveAllowance" type="number" step="0.01"></label>
-            <label>Manual draft correction <span>m</span><input data-field="manualDraftCorrection" type="number" step="0.01"></label>
-            <label>CATZOC
-              <select data-field="catzoc">
-                <option>A1</option><option>A2</option><option>B</option><option>C</option><option>D</option><option>U</option><option value="MANUAL">Manual</option>
-              </select>
-            </label>
-            <label>Extra survey allowance <span>m</span><input data-field="surveyAllowanceManual" type="number" step="0.01"></label>
-            <label>Other allowance <span>m</span><input data-field="otherAllowance" type="number" step="0.01"></label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Required UKC policy</legend>
-          <div class="grid-2">
-            <label>Minimum UKC <span>m</span><input data-field="requiredFixed" type="number" step="0.05"></label>
-            <label>Minimum UKC <span>% of adjusted draft</span><input data-field="requiredPercent" type="number" step="1"></label>
-            <label>Additional company margin <span>m</span><input data-field="additionalSafetyMargin" type="number" step="0.05"></label>
-          </div>
-          <p class="help">Uses the greater of the fixed requirement and the percentage-of-draft requirement, then adds the company margin.</p>
-        </fieldset>
-
-        <fieldset class="bridge-fieldset">
-          <legend>Bridge / overhead clearance</legend>
-          <div class="grid-2">
-            <label>Include bridge constraint
-              <select data-field="bridgeEnabled"><option value="1">Enabled</option><option value="0">Not included</option></select>
-            </label>
-            <label>Charted vertical clearance <span>m</span><input data-field="chartedBridgeClearance" type="number" step="0.01"></label>
-            <label>Charted-clearance reference tide <span>m above same datum</span><input data-field="bridgeReferenceTide" type="number" step="0.01"></label>
-            <label>Vessel air draft <span>m, waterline to highest point</span><input data-field="airDraft" type="number" step="0.01"></label>
-            <label>Vertical motion allowance <span>m</span><input data-field="verticalMotionAllowance" type="number" step="0.01"></label>
-            <label>Bridge / vertical survey allowance <span>m</span><input data-field="bridgeSurveyAllowance" type="number" step="0.01"></label>
-            <label>Required air-clearance margin <span>m</span><input data-field="requiredAirClearance" type="number" step="0.05"></label>
-            <label>Credit vessel squat
-              <select data-field="bridgeSquatCredit"><option value="0">No — conservative</option><option value="1">Yes — training only</option></select>
-            </label>
-          </div>
-          <p class="help">Current bridge clearance = charted vertical clearance + reference tide − current tide. If the charted clearance is referenced to HAT, enter HAT as the reference tide. Use the same vertical datum for both tide values.</p>
-        </fieldset>
+      <div class="knob">
+        <label class="field"><span class="name">Tide height</span><span class="control"><input data-field="tideHeight" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+        <input type="range" id="tideSlider" min="0" max="3" step="0.01" aria-label="Tide height, slider">
+        <p class="hint">Above chart datum.</p>
       </div>
-    </section>
+      <label class="field"><span class="name">Charted depth</span><span class="control"><input data-field="chartedDepth" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+    </div>
 
-    <section class="panel result-panel">
-      <div class="panel-head">
-        <div><span class="eyebrow">CURRENT CONDITION</span><h2>Clearance Status</h2></div>
-        <div id="statusBadge" class="status-badge">—</div>
+    <details class="group" open data-group="ship">
+      <summary><h2>Ship</h2><span class="recap" id="recapShip"></span></summary>
+      <div class="fields">
+        <label class="field"><span class="name">Draft forward</span><span class="control"><input data-field="draftForward" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Draft aft</span><span class="control"><input data-field="draftAft" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">LBP</span><span class="control"><input data-field="lbp" type="number" step="0.1" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Beam</span><span class="control"><input data-field="beam" type="number" step="0.1" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Displacement</span><span class="control"><input data-field="displacement" type="number" step="1" inputmode="decimal"><i>t</i></span></label>
+        <label class="field"><span class="name">Cb override</span><span class="control"><input data-field="cbOverride" type="number" step="0.001" min="0" max="1.2" inputmode="decimal"></span></label>
       </div>
+      <p class="hint">UKC uses the deeper of the two drafts. Leave Cb at 0 to work it out from displacement.</p>
+    </details>
 
-      <div id="errors" class="errors hidden"></div>
-
-      <div class="hero-result hero-result-3">
-        <div><span>AVAILABLE DYNAMIC UKC</span><strong id="dynamicUKC">—</strong><small>m</small></div>
-        <div><span>UKC MARGIN</span><strong id="margin">—</strong><small>m</small></div>
-        <div><span>AIR-CLEARANCE MARGIN</span><strong id="airMargin">—</strong><small>m</small></div>
-      </div>
-
-      <div class="status-split">
-        <div><span>UKC</span><b id="ukcStatus">—</b></div>
-        <div><span>BRIDGE</span><b id="bridgeStatus">—</b></div>
-      </div>
-
-      <div class="breakdown" id="breakdown"></div>
-      <div class="bridge-breakdown" id="bridgeBreakdown"></div>
-
-      <div class="speed-advisor">
-        <div><span class="eyebrow">SPEED ADVISOR</span><h3>Maximum speed under enabled clearance constraints</h3></div>
-        <div class="speed-value"><b id="safeSpeed">—</b><span>kn</span></div>
-        <p id="speedReason"></p>
-      </div>
-
-      <div class="method-card">
-        <div><span>Block coefficient Cb</span><b id="cbValue">—</b></div>
-        <div><span>Width of influence</span><b id="widthInfluence">—</b></div>
-        <div><span>Effective channel width</span><b id="effectiveWidth">—</b></div>
-        <div><span>Blockage factor</span><b id="blockage">—</b></div>
-      </div>
-    </section>
-
-    <section class="panel diagram-panel">
-      <div class="panel-head"><div><span class="eyebrow">VISUAL CLEARANCE</span><h2>Under-Keel Clearance</h2></div></div>
-      <div class="ship-diagram" id="shipDiagram">
-        <svg viewBox="0 0 800 460" role="img" aria-label="Dynamic UKC clearance diagram">
-          <defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#167ca4"/><stop offset="1" stop-color="#0d506f"/></linearGradient></defs>
-          <rect x="0" y="0" width="800" height="460" rx="18" fill="#f4f6f7"/>
-          <rect x="0" y="88" width="800" height="292" fill="url(#sea)"/>
-          <path id="hull" d="M220 115 H575 L545 270 Q400 315 255 270 Z" fill="#252d34"/>
-          <rect x="325" y="60" width="150" height="80" rx="7" fill="#eef3f4" stroke="#252d34" stroke-width="4"/>
-          <rect x="352" y="76" width="28" height="24" fill="#65b8d4"/><rect x="390" y="76" width="28" height="24" fill="#65b8d4"/><rect x="428" y="76" width="28" height="24" fill="#65b8d4"/>
-          <rect x="0" y="380" width="800" height="80" fill="#8e7650"/>
-          <line x1="70" y1="88" x2="730" y2="88" stroke="#d9f4ff" stroke-width="3"/>
-          <line id="keelLine" x1="60" y1="284" x2="550" y2="284" stroke="#d9f4ff" stroke-width="2" stroke-dasharray="8 7"/>
-          <line id="squatLine" x1="60" y1="310" x2="550" y2="310" stroke="#ffb84d" stroke-width="3" stroke-dasharray="8 7"/>
-          <line id="allowanceLine" x1="60" y1="340" x2="550" y2="340" stroke="#ff6b6b" stroke-width="3" stroke-dasharray="8 7"/>
-          <g font-family="system-ui, sans-serif" font-size="19" fill="#16232b">
-            <text x="26" y="42" font-size="23" font-weight="700">Dynamic UKC cross-section</text>
-            <text id="diagramDepth" x="26" y="115" fill="#fff">Total depth</text>
-            <text id="diagramDraft" x="565" y="250" fill="#d9f4ff">Draft</text>
-            <text id="diagramSquat" x="565" y="282" fill="#ffc870">Squat</text>
-            <text id="diagramAllowances" x="565" y="314" fill="#ffa3a3">Allowances</text>
-            <text id="diagramUKC" x="565" y="352" font-weight="700" fill="#fff">Dynamic UKC</text>
-          </g>
-        </svg>
-      </div>
-    </section>
-
-    <section class="panel bridge-diagram-panel">
-      <div class="panel-head"><div><span class="eyebrow">OVERHEAD CLEARANCE</span><h2>Bridge / Charted Height</h2></div><div id="bridgeDiagramStatus" class="mini-status">—</div></div>
-      <div class="ship-diagram bridge-diagram">
-        <svg viewBox="0 0 800 460" role="img" aria-label="Bridge air clearance diagram">
-          <rect x="0" y="0" width="800" height="460" rx="18" fill="#eef2f3"/>
-          <rect x="0" y="336" width="800" height="124" fill="#157ba3"/>
-          <rect x="0" y="58" width="800" height="45" fill="#313b42"/>
-          <rect x="70" y="25" width="34" height="78" fill="#59656c"/><rect x="696" y="25" width="34" height="78" fill="#59656c"/>
-          <path d="M255 336 H550 L530 360 Q405 386 275 360 Z" fill="#273039"/>
-          <rect x="340" y="245" width="120" height="91" rx="5" fill="#fafcfc" stroke="#273039" stroke-width="4"/>
-          <rect x="365" y="266" width="24" height="20" fill="#66b8d2"/><rect x="401" y="266" width="24" height="20" fill="#66b8d2"/>
-          <line id="bridgeMast" x1="400" y1="245" x2="400" y2="150" stroke="#273039" stroke-width="6"/>
-          <line id="bridgeMastTop" x1="365" y1="150" x2="435" y2="150" stroke="#f06f70" stroke-width="4" stroke-dasharray="8 6"/>
-          <line x1="90" y1="336" x2="710" y2="336" stroke="#d8f5ff" stroke-width="3"/>
-          <line x1="655" y1="103" x2="655" y2="336" stroke="#1a789b" stroke-width="4"/>
-          <line id="bridgeAirDraftLine" x1="620" y1="150" x2="620" y2="336" stroke="#e09e43" stroke-width="4"/>
-          <line id="bridgeGapLine" x1="575" y1="103" x2="575" y2="150" stroke="#42a96f" stroke-width="6"/>
-          <g font-family="system-ui, sans-serif" fill="#19252c">
-            <text x="120" y="42" font-size="23" font-weight="700">Overhead clearance envelope</text>
-            <text id="bridgeClearanceLabel" x="26" y="135" font-size="17" fill="#14637f">Current bridge clearance</text>
-            <text id="bridgeAirDraftLabel" x="26" y="163" font-size="17" fill="#8f5510">Effective air draft</text>
-            <text id="bridgeGapLabel" x="26" y="191" font-size="17" font-weight="700" fill="#22683f">Available gap</text>
-            <text id="bridgeTideLabel" x="26" y="425" font-size="18" fill="#fff">Tide</text>
-          </g>
-        </svg>
-      </div>
-    </section>
-
-    <section class="panel charts-panel">
-      <div class="panel-head">
-        <div><span class="eyebrow">SENSITIVITY ANALYSIS</span><h2>Speed Curves</h2></div>
-        <div class="chart-controls"><label>Max speed <input id="chartMaxSpeed" type="number" min="5" max="30" value="20" step="1"> kn</label></div>
-      </div>
-      <div class="chart-grid">
-        <div class="chart-card"><h3>Squat vs speed</h3><canvas id="squatChart"></canvas></div>
-        <div class="chart-card"><h3>Dynamic UKC vs speed</h3><canvas id="ukcChart"></canvas></div>
-      </div>
-    </section>
-
-    <section class="panel tide-panel">
-      <div class="panel-head">
-        <div><span class="eyebrow">TIDAL WINDOW PLANNER</span><h2>UKC + Bridge Passage Window</h2></div>
-        <div class="tide-summary"><span>SAFE WINDOWS</span><b id="safeWindowCount">0</b></div>
-      </div>
-      <div class="tide-layout">
-        <div class="tide-settings">
-          <div class="grid-3">
-            <label>Window start <input id="tideStart" data-tide-setting="start" type="time" value="00:00"></label>
-            <label>Duration <span>hours</span><input id="tideDuration" data-tide-setting="duration" type="number" min="1" max="48" value="24"></label>
-            <label>Calculation step <span>minutes</span><input id="tideStep" data-tide-setting="step" type="number" min="5" max="60" step="5" value="10"></label>
-            <label>Speed ceiling scan <span>kn</span><input id="tideMaxSpeed" data-tide-setting="maxSpeed" type="number" min="5" max="30" value="20"></label>
-          </div>
-          <div class="tide-events-head"><div><span>Prediction events</span><small>Use official HW/LW predictions. Interpolation is a smooth planning approximation between entered extrema. Leave a row blank if the day has fewer events. The same events repeat every 24 h, so past the last one the plan is only a rough guide.</small></div><button id="applyCurrentTide" class="tiny">Use current tide near now</button></div>
-          <div class="tide-events" id="tideEvents">
-            <div class="tide-event"><span>LW 1</span><input data-tide-time type="time" value="00:30"><input data-tide-height type="number" step="0.01" value="0.40"><em>m</em></div>
-            <div class="tide-event"><span>HW 1</span><input data-tide-time type="time" value="06:45"><input data-tide-height type="number" step="0.01" value="2.40"><em>m</em></div>
-            <div class="tide-event"><span>LW 2</span><input data-tide-time type="time" value="13:05"><input data-tide-height type="number" step="0.01" value="0.50"><em>m</em></div>
-            <div class="tide-event"><span>HW 2</span><input data-tide-time type="time" value="19:20"><input data-tide-height type="number" step="0.01" value="2.50"><em>m</em></div>
-          </div>
-          <div class="tide-note"><strong>Combined constraint:</strong> a time is marked safe only when dynamic UKC and the enabled bridge air-clearance requirement are both satisfied at the current passage speed. Windows are checked minute by minute; the calculation step only sets the chart and table detail.</div>
+    <details class="group" data-group="bridge">
+      <summary><h2>Bridge</h2><span class="recap" id="recapBridge"></span></summary>
+      <label class="check"><input type="checkbox" data-field="bridgeEnabled"> Include a bridge or overhead limit</label>
+      <fieldset id="bridgeFields">
+        <legend class="sr">Bridge values</legend>
+        <div class="fields">
+          <label class="field"><span class="name">Charted vertical clearance</span><span class="control"><input data-field="chartedBridgeClearance" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+          <label class="field"><span class="name">Reference tide</span><span class="control"><input data-field="bridgeReferenceTide" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+          <label class="field"><span class="name">Ship's air draft</span><span class="control"><input data-field="airDraft" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+          <label class="field"><span class="name">Required air margin</span><span class="control"><input data-field="requiredAirClearance" type="number" step="0.05" inputmode="decimal"><i>m</i></span></label>
+          <label class="field"><span class="name">Vertical motion</span><span class="control"><input data-field="verticalMotionAllowance" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+          <label class="field"><span class="name">Survey allowance</span><span class="control"><input data-field="bridgeSurveyAllowance" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
         </div>
-        <div class="tide-chart-card"><canvas id="tideChart"></canvas></div>
+        <label class="check"><input type="checkbox" data-field="bridgeSquatCredit"> Count squat as extra air clearance (training only)</label>
+        <p class="hint">The reference tide is the level the charted clearance is measured from. If the chart uses HAT, enter HAT. Use the same datum as the tide height.</p>
+      </fieldset>
+    </details>
+
+    <details class="group" data-group="allowances">
+      <summary><h2>Allowances</h2><span class="recap" id="recapAllowances"></span></summary>
+      <div class="fields">
+        <label class="field"><span class="name">CATZOC</span><span class="control"><select data-field="catzoc"><option>A1</option><option>A2</option><option>B</option><option>C</option><option>D</option><option>U</option><option value="MANUAL">Manual</option></select></span></label>
+        <label class="field"><span class="name">Extra survey allowance</span><span class="control"><input data-field="surveyAllowanceManual" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Waves</span><span class="control"><input data-field="waveAllowance" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Other</span><span class="control"><input data-field="otherAllowance" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Heel angle</span><span class="control"><input data-field="heelAngle" type="number" step="0.1" inputmode="decimal"><i>°</i></span></label>
+        <label class="field"><span class="name">Heel override</span><span class="control"><input data-field="heelAllowanceManual" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
       </div>
-      <div id="tideWindows" class="window-cards"></div>
-      <div class="table-wrap tide-table-wrap"><table id="tideTable"></table></div>
+      <p class="hint" id="heelHint">A heel override above 0 replaces the heel angle.</p>
+    </details>
+
+    <details class="group" data-group="water">
+      <summary><h2>Water and squat</h2><span class="recap" id="recapWater"></span></summary>
+      <label class="field wide"><span class="name">Squat method</span><span class="control"><select data-field="squatMethod">
+        <option value="barrass-blockage">Barrass empirical blockage</option>
+        <option value="simple-confined">Simple, confined water</option>
+        <option value="simple-open">Simple, open water</option>
+      </select></span></label>
+      <p class="hint formula" id="formulaNote"></p>
+      <div class="fields">
+        <label class="field"><span class="name">Channel width</span><span class="control"><input data-field="channelWidth" type="number" step="0.1" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Water density</span><span class="control"><input data-field="waterDensity" type="number" step="0.001" inputmode="decimal"><i>t/m³</i></span></label>
+        <label class="field"><span class="name">FWA</span><span class="control"><input data-field="fwaMm" type="number" step="1" inputmode="decimal"><i>mm</i></span></label>
+        <label class="field"><span class="name">Draft correction</span><span class="control"><input data-field="manualDraftCorrection" type="number" step="0.01" inputmode="decimal"><i>m</i></span></label>
+      </div>
+      <p class="hint">Channel width 0 means open water.</p>
+    </details>
+
+    <details class="group" data-group="policy">
+      <summary><h2>Required UKC</h2><span class="recap" id="recapPolicy"></span></summary>
+      <div class="fields">
+        <label class="field"><span class="name">At least</span><span class="control"><input data-field="requiredFixed" type="number" step="0.05" inputmode="decimal"><i>m</i></span></label>
+        <label class="field"><span class="name">Or share of draft</span><span class="control"><input data-field="requiredPercent" type="number" step="1" inputmode="decimal"><i>%</i></span></label>
+        <label class="field"><span class="name">Plus company margin</span><span class="control"><input data-field="additionalSafetyMargin" type="number" step="0.05" inputmode="decimal"><i>m</i></span></label>
+      </div>
+      <p class="hint">The larger of the first two counts, then the company margin is added.</p>
+    </details>
+  </form>
+
+  <div class="results" id="results">
+
+    <section class="panel section-panel" aria-label="Ship, bridge and seabed">
+      <figure>
+        <figcaption><b>The passage, to scale</b> <span>Depth, draft, beam and heights share one scale. Superstructure is schematic.</span></figcaption>
+        <div id="sectionWhole" class="drawing"></div>
+      </figure>
+      <figure>
+        <figcaption><b>Under the keel, enlarged</b> <span>What uses up the water between keel and seabed.</span></figcaption>
+        <div id="sectionKeel" class="drawing"></div>
+      </figure>
     </section>
 
-    <section class="panel table-panel">
-      <div class="panel-head"><div><span class="eyebrow">SQUAT MATRIX</span><h2>Depth × Speed Table</h2></div><div class="table-legend"><i class="safe"></i> meets UKC requirement <i class="unsafe"></i> below requirement</div></div>
-      <div class="table-wrap"><table id="squatTable"></table></div>
+    <section class="panel" id="tide" aria-labelledby="tideTitle">
+      <div class="panel-head">
+        <h2 id="tideTitle">Tide window</h2>
+        <p id="tideSummary"></p>
+      </div>
+      <div class="tide-inputs">
+        <fieldset class="events" id="tideEvents">
+          <legend>High and low water predictions</legend>
+          <div class="tide-event"><b>—</b><input data-tide-time type="time" aria-label="Event 1 time"><span class="control"><input data-tide-height type="number" step="0.01" inputmode="decimal" aria-label="Event 1 height"><i>m</i></span></div>
+          <div class="tide-event"><b>—</b><input data-tide-time type="time" aria-label="Event 2 time"><span class="control"><input data-tide-height type="number" step="0.01" inputmode="decimal" aria-label="Event 2 height"><i>m</i></span></div>
+          <div class="tide-event"><b>—</b><input data-tide-time type="time" aria-label="Event 3 time"><span class="control"><input data-tide-height type="number" step="0.01" inputmode="decimal" aria-label="Event 3 height"><i>m</i></span></div>
+          <div class="tide-event"><b>—</b><input data-tide-time type="time" aria-label="Event 4 time"><span class="control"><input data-tide-height type="number" step="0.01" inputmode="decimal" aria-label="Event 4 height"><i>m</i></span></div>
+        </fieldset>
+        <fieldset class="plan">
+          <legend>Period to check</legend>
+          <label class="field"><span class="name">Start</span><span class="control"><input id="tideStart" data-tide-setting type="time"></span></label>
+          <label class="field"><span class="name">Length</span><span class="control"><input id="tideDuration" data-tide-setting type="number" min="1" max="48" inputmode="numeric"><i>h</i></span></label>
+          <label class="field"><span class="name">Chart step</span><span class="control"><input id="tideStep" data-tide-setting type="number" min="5" max="60" step="5" inputmode="numeric"><i>min</i></span></label>
+          <label class="field"><span class="name">Top speed checked</span><span class="control"><input id="tideMaxSpeed" data-tide-setting type="number" min="5" max="30" inputmode="numeric"><i>kn</i></span></label>
+        </fieldset>
+        <fieldset class="pick">
+          <legend>Use a predicted height</legend>
+          <label class="field"><span class="name">Time</span><span class="control"><input id="tideAt" type="time"></span></label>
+          <button type="button" id="applyTide">Set as tide height</button>
+        </fieldset>
+      </div>
+      <p class="hint">Use official HW and LW predictions; heights between them are a smooth estimate. Leave a row blank if the day has fewer events. The same events repeat every 24 h, so past the last one the plan is only a rough guide.</p>
+      <div id="tideBody">
+        <div id="tideChart" class="chart"></div>
+        <ul id="tideWindows" class="windows"></ul>
+        <details class="data-table"><summary>Hourly table</summary><div class="scroll"><table id="tideTable"></table></div></details>
+      </div>
     </section>
 
-    <section class="panel scenarios-panel">
-      <div class="panel-head"><div><span class="eyebrow">WHAT-IF ANALYSIS</span><h2>Scenario Comparison</h2></div><button id="addScenarioBtn" class="primary">Add Current Scenario</button></div>
-      <div id="scenarioCards" class="scenario-cards"></div>
+    <section class="panel" id="speed" aria-labelledby="speedTitle">
+      <div class="panel-head">
+        <h2 id="speedTitle">Speed</h2>
+        <label class="field inline"><span class="name">Chart up to</span><span class="control"><input id="chartMaxSpeed" type="number" min="5" max="30" value="20" step="1" inputmode="numeric"><i>kn</i></span></label>
+      </div>
+      <div id="speedChart" class="chart"></div>
+      <h3>Squat by depth and speed</h3>
+      <p class="hint">Squat in metres. Hatched cells do not meet the UKC requirement. The outlined cell is this passage.</p>
+      <div class="scroll"><table id="squatTable" class="matrix"></table></div>
     </section>
 
-    <section class="panel formula-panel">
-      <div class="panel-head"><div><span class="eyebrow">TRANSPARENT CALCULATION</span><h2>Formula Trace</h2></div></div>
-      <div id="formulaTrace" class="formula-trace"></div>
+    <section class="panel" id="compare" aria-labelledby="compareTitle">
+      <div class="panel-head">
+        <h2 id="compareTitle">Compare</h2>
+        <button type="button" id="addScenarioBtn">Add this passage</button>
+      </div>
+      <div id="scenarios"></div>
     </section>
-  </main>
 
-  <footer><span>UKC Planner · Client-side calculation · No data upload</span><span>Not an ECDIS, approved UKC management system, bridge-clearance authority or navigational instrument.</span></footer>
-</div>
+    <section class="panel" id="working" aria-labelledby="workingTitle">
+      <div class="panel-head"><h2 id="workingTitle">Working</h2></div>
+      <div class="sums">
+        <div id="breakdown"></div>
+        <div id="bridgeBreakdown"></div>
+      </div>
+      <h3>Formulas with these values</h3>
+      <dl id="formulaTrace" class="trace"></dl>
+    </section>
+  </div>
+</main>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<div class="livebar" id="livebar" hidden><span class="badge" id="liveBadge"></span><span><span id="liveText"></span><span id="liveMax"></span></span><a href="#now">Result</a></div>
+
+<footer>
+  <p>Verify vessel particulars, official tide predictions, charted depths and vertical clearances, datum references, bridge notes, CATZOC interpretation, company UKC and air-draft policy and all safety allowances against approved bridge procedures and official publications before operational use. This is not an ECDIS, approved UKC management system, bridge-clearance authority or navigational instrument.</p>
+  <p>Everything is calculated in your browser. No data is uploaded. <a href="https://github.com/MrHakan/ukc-planner">Source on GitHub</a></p>
+</footer>
+
+<div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
+
 <script src="calc-engine.js"></script>
+<script src="visuals.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
